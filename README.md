@@ -8,7 +8,9 @@ Vite + React + TypeScript + [Mantine](https://mantine.dev), talking to the Node
 API in the sibling `Backend/` directory. No server of its own: the build is a
 static bundle.
 
-- [CLAUDE.md](CLAUDE.md) — how the code is organised and why.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the code is organised and why;
+  [docs/CONCEPT.md](docs/CONCEPT.md) — the client-only decisions;
+  [docs/WORKFLOW.md](docs/WORKFLOW.md) — branches, review and the gate.
 - [`tooltrack-backend/docs/api.md`](https://github.com/lukaszspaczynski/tooltrack-backend/blob/main/docs/api.md)
   — the API this client is written against.
 
