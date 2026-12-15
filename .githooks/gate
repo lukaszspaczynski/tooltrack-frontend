@@ -68,9 +68,22 @@ else
 fi
 
 # The API contract, when the push touches src/api/: src/api/schema.d.ts against the backend's openapi.json.
-# A worktree has no sibling Backend checkout, so without the file the check is skipped with a notice.
+# The backend: TOOLTRACK_BACKEND_DIR when set, else ../Backend beside this checkout, else ../Backend beside
+# the main checkout (a worktree under $DEV_WORKTREE_ROOT has no sibling Backend). The choice is exported so
+# api:types:check reads the same spec. Without the file the check is skipped with a notice.
 if printf '%s\n' "$changed" | grep -q '^src/api/'; then
-  spec="${TOOLTRACK_BACKEND_DIR:-../Backend}/docs/openapi.json"
+  if [ -z "${TOOLTRACK_BACKEND_DIR:-}" ]; then
+    main_checkout=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
+    for candidate in "$root/../Backend" "$main_checkout/../Backend"; do
+      if [ -f "$candidate/docs/openapi.json" ]; then
+        TOOLTRACK_BACKEND_DIR=$(cd "$candidate" && pwd)
+        break
+      fi
+    done
+  fi
+  TOOLTRACK_BACKEND_DIR=${TOOLTRACK_BACKEND_DIR:-$root/../Backend}
+  export TOOLTRACK_BACKEND_DIR
+  spec="$TOOLTRACK_BACKEND_DIR/docs/openapi.json"
   if [ -f "$spec" ]; then
     echo ">> npm run api:types:check ($spec)"; npm run -s api:types:check
   else
