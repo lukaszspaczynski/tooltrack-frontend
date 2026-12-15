@@ -10,6 +10,7 @@
     "dev": "vite",
     "format": "prettier --write .",
     "lint": "oxlint",
+    "prepare": "git config core.hooksPath .githooks || true",
     "preview": "vite preview",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc -b"
