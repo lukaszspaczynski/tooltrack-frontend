@@ -18,7 +18,7 @@
     },
     {
       // Debugs the test file in the active editor. Only pure .ts modules are
-      // tested here — see CLAUDE.md.
+      // tested here — see docs/CONCEPT.md 1.6.
       "name": "Tests: debug current file",
       "type": "node",
       "request": "launch",

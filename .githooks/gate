@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The merge gate (CORE §8) for one commit: .githooks/gate <sha> [base-ref, default from scripts/base-ref.sh].
+# Deliberately narrow: docs-only changes get only the secret scan, otherwise typecheck, lint and the tests
+# related to what changed since the base (docs/WORKFLOW.md, Agent contract). `npm run build` and the full
+# `npm test` are comprehensive checks, never run here. On success it writes a green marker, so pre-push and
+# cr-push skip a second run for the same sha. The orchestrator runs it in the background beside the review.
+set -euo pipefail
+sha=$(git rev-parse "${1:-HEAD}^{commit}")
+root=$(git rev-parse --show-toplevel)
+base_ref="${2:-$(sh "$root/scripts/base-ref.sh")}"
+repo=$(basename "$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")")
+dir="${DEV_BUILD_ROOT:-${TMPDIR:-/tmp}}/$repo/gate"
+mkdir -p "$dir"
+[ -f "$dir/$sha.ok" ] && { echo "gate: $sha already green"; exit 0; }
+
+# The marker certifies a commit, so the checkout must be exactly that commit; untracked files count (ignored ones do not).
+mark=1
+if [ "$(git rev-parse HEAD)" != "$sha" ] || [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+  echo "gate: working tree is not a clean checkout of $sha; checking it anyway, no green marker"
+  mark=0
+fi
+green() { [ "$mark" = 1 ] && touch "$dir/$sha.ok"; echo "gate: $sha green"; exit 0; }
+
+if base=$(git merge-base "$sha" "$base_ref" 2>/dev/null); then
+  changed=$(git diff --name-only "$base" "$sha" | sed '/^$/d')
+else   # no base yet (first push): every file counts as changed
+  changed=$(git ls-tree -r --name-only "$sha")
+fi
+[ -z "$changed" ] && green
+
+# gitleaks over the commits the sha adds (those on no remote-tracking branch), findings redacted.
+# Missing gitleaks fails the gate: the scan is never skipped.
+command -v gitleaks >/dev/null 2>&1 || { echo "gate: gitleaks is not installed: brew install gitleaks" >&2; exit 1; }
+echo ">> secret scan (gitleaks)"
+gitleaks git --log-opts="$sha --not --remotes" --redact --no-banner --no-color --log-level=warn \
+  || { echo "gate: gitleaks found a secret; remove it from the commits and rotate it" >&2; exit 1; }
+
+# Docs-only: Markdown and docs/ (docs/screenshots included; no check reads them).
+if ! printf '%s\n' "$changed" | grep -vqE '(^docs/|\.md$|^\.github/(ISSUE|PULL_REQUEST)_TEMPLATE)'; then
+  echo "gate: docs-only, checks after the secret scan skipped"; green
+fi
+
+cd "$root"
+[ -d node_modules ] || { echo "gate: node_modules missing; run npm ci in this checkout (no symlinks)" >&2; exit 1; }
+echo ">> npm run typecheck"; npm run -s typecheck
+echo ">> npm run lint"; npm run -s lint
+
+# Related tests: every changed test file, the `<name>.test.ts` beside each changed source file, and
+# src/i18n/catalog.test.ts for any change under src/ (it reads every source file for t() phrases).
+tests=$(
+  printf '%s\n' "$changed" | while read -r f; do
+    case "$f" in
+      (src/*.test.ts) [ -f "$f" ] && echo "$f" ;;
+      (src/*.ts | src/*.tsx)
+        t="${f%.*}.test.ts"
+        [ -f "$t" ] && echo "$t"
+        echo src/i18n/catalog.test.ts
+        ;;
+    esac
+  done | sort -u
+)
+if [ -n "$tests" ]; then
+  echo ">> related tests:" $tests
+  # shellcheck disable=SC2086
+  node --import tsx --test $tests
+else
+  echo "gate: no tests related to the changed files"
+fi
+
+# The API contract, when the push touches src/api/: src/api/schema.d.ts against the backend's openapi.json.
+# A worktree has no sibling Backend checkout, so without the file the check is skipped with a notice.
+if printf '%s\n' "$changed" | grep -q '^src/api/'; then
+  spec="${TOOLTRACK_BACKEND_DIR:-../Backend}/docs/openapi.json"
+  if [ -f "$spec" ]; then
+    echo ">> npm run api:types:check ($spec)"; npm run -s api:types:check
+  else
+    echo "gate: notice: $spec not found (set TOOLTRACK_BACKEND_DIR); api:types:check skipped"
+  fi
+fi
+green
