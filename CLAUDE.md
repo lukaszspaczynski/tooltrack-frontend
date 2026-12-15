@@ -28,8 +28,8 @@ These are CONCEPT 1.1–1.3.
 
 ## Commands
 
-- **Gate:** `.githooks/gate <sha> origin/develop` (the scoped gate); the orchestrator runs it beside the review, `pre-push` skips an already green sha.
+- **Gate:** `.githooks/gate <sha>` (the scoped gate; the base comes from `scripts/base-ref.sh`); the orchestrator runs it beside the review, `pre-push` skips an already green sha.
 - **While working:** `node --import tsx --test <changed *.test.ts> src/i18n/catalog.test.ts` for the changed area only.
 - `npm run typecheck`, `npm run lint`, `npm run format`; `npm test` and `npm run build` are the comprehensive checks.
 - `npm run dev` with the backend up (`cd ../Backend && npm run db:up && npm run dev`).
-- `npm run api:types` / `npm run api:types:check`: the API schema from `${TOOLTRACK_BACKEND_DIR:-../Backend}/docs/openapi.json`.
+- `npm run api:types` / `npm run api:types:check`: the API schema from `docs/openapi.json` in `TOOLTRACK_BACKEND_DIR`, else `../Backend` (`scripts/api-types.mjs`, Node only, no POSIX shell needed).
